@@ -1,0 +1,10 @@
+{
+  "name": "MSI MysticLight MS-1563",
+  "id": "1462:1563",
+  "size": 64,
+  "report": ["02", "00", "mode", "speed", "level", "count", "colors"],
+  "modes": { "off": 0, "steady": 1, "breathing": 2, "cycle": 5 },
+  "speeds": [0, 1],
+  "maxLevel": 10,
+  "maxColors": 7
+}

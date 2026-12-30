@@ -1,6 +1,8 @@
 """Keyboard light and shortcut table for the Omarchy plugin.
 
-Reads commands on stdin: "binds", and "light EFFECT SPEED LEVEL RRGGBB...".
+Reads commands on stdin: "binds", and "light MODE SPEED LEVEL RRGGBB...".
+Keyboards are described by the JSON files in keyboards/ and in the user's
+~/.config/omarchy/backlight/, which are read first.
 Prints the state as one JSON line whenever it changes.
 """
 
@@ -12,9 +14,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-HID_ID = "HID_ID=0003:00001462:00001563"
-HIDIOCSFEATURE_64 = 0xC0404806
-MAX_COLOURS = 7
+FOLDERS = (Path.home() / ".config/omarchy/backlight", Path(__file__).with_name("keyboards"))
+LEVELS = 10
 KEYCODES = {code: key for code, key in enumerate("1234567890", 10)} | {20: "MINUS", 21: "EQUAL", 49: "GRAVE"}
 KINDS = (
     ("edit", r"copy|paste|\bcut\b|select all|clipboard|undo|redo|^save$|close tab|of line|\bword\b|preferences|emojis"),
@@ -25,31 +26,72 @@ KINDS = (
 )
 
 
-def packet(effect, speed, level, colours):
-    if not (0 <= effect <= 6 and 0 <= speed <= 2 and 0 <= level <= 10 and 1 <= len(colours) <= MAX_COLOURS):
+def load(path):
+    keyboard = json.loads(path.read_text())
+    if not re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{4}", keyboard["id"]):
+        raise ValueError("id must look like 1462:1563")
+    if not 1 <= keyboard["size"] <= 4096:
+        raise ValueError("size must be from 1 to 4096")
+    if not {"off", "steady"} <= keyboard["modes"].keys():
+        raise ValueError("modes needs off and steady")
+    for mode in keyboard["modes"]:
+        for speed in range(len(keyboard["speeds"])):
+            packet(keyboard, mode, speed, LEVELS, [b"\xff\xff\xff"] * keyboard["maxColors"])
+    return keyboard
+
+
+def packet(keyboard, mode, speed, level, colours):
+    if not 0 <= level <= LEVELS or not colours:
         raise ValueError("light setting out of range")
-    return (bytes([2, 0, effect, speed, level, len(colours)]) + b"".join(colours)).ljust(64, b"\0")
+    colours = colours[:keyboard["maxColors"]]
+    values = {
+        "mode": [keyboard["modes"][mode]],
+        "speed": [keyboard["speeds"][speed]],
+        "level": [round(level * keyboard["maxLevel"] / LEVELS)],
+        "count": [len(colours)],
+        "colors": b"".join(colours),
+    }
+    report = b"".join(bytes(values[part]) if part in values else bytes.fromhex(part) for part in keyboard["report"])
+    if len(report) > keyboard["size"]:
+        raise ValueError("report is longer than size")
+    return report.ljust(keyboard["size"], b"\0")
 
 
-def controller():
-    for node in Path("/sys/class/hidraw").glob("hidraw*"):
+def devices():
+    found = {}
+    for node in sorted(Path("/sys/class/hidraw").glob("hidraw*")):
         try:
-            if HID_ID in (node / "device/uevent").read_text().splitlines():
-                return Path("/dev") / node.name
+            match = re.search(r"^HID_ID=\w+:0000(\w{4}):0000(\w{4})$", (node / "device/uevent").read_text(), re.MULTILINE)
         except FileNotFoundError:
             continue
-    return None
+        if match:
+            found.setdefault(":".join(match.groups()).lower(), Path("/dev") / node.name)
+    return found
 
 
-def send(report):
-    path = controller()
-    if path is None:
-        return "missing"
+def find(folders, connected):
+    error = "missing"
+    for folder in folders:
+        for path in sorted(folder.glob("*.json")):
+            try:
+                keyboard = load(path)
+            except (OSError, ValueError, KeyError, TypeError, IndexError) as problem:
+                print(f"backlight: {path.name}: {problem!r}", file=sys.stderr)
+                error = "file"
+                continue
+            if keyboard["id"] in connected:
+                return keyboard, connected[keyboard["id"]], ""
+    return None, None, error
+
+
+def send(path, report):
     try:
         with path.open("r+b", buffering=0) as device:
-            fcntl.ioctl(device, HIDIOCSFEATURE_64, report)
+            fcntl.ioctl(device, 0xC0004806 | len(report) << 16, report)
     except PermissionError:
         return "denied"
+    except FileNotFoundError:
+        return "missing"
     except OSError as error:
         print("backlight:", error, file=sys.stderr)
         return "failed"
@@ -77,18 +119,21 @@ def shortcuts(binds):
 
 
 def main():
-    state = {"error": "", "shortcuts": {}}
+    state = {"error": "", "modes": [], "shortcuts": {}}
     shown = sent = None
     for line in sys.stdin:
         match line.split():
             case ["binds"]:
                 output = subprocess.run(["hyprctl", "-j", "binds"], capture_output=True, text=True, timeout=5, check=True)
                 state["shortcuts"] = shortcuts(json.loads(output.stdout))
-            case ["light", effect, speed, level, *colours]:
-                report = packet(int(effect), int(speed), int(level), [bytes.fromhex(colour) for colour in colours])
-                if report != sent:
-                    state["error"] = send(report)
-                    sent = None if state["error"] else report
+            case ["light", mode, speed, level, *colours]:
+                keyboard, path, state["error"] = find(FOLDERS, devices())
+                state["modes"] = list(keyboard["modes"]) if keyboard else []
+                if keyboard and mode in keyboard["modes"]:
+                    report = packet(keyboard, mode, int(speed), int(level), [bytes.fromhex(colour) for colour in colours])
+                    if report != sent:
+                        state["error"] = send(path, report)
+                        sent = None if state["error"] else report
         current = json.dumps(state)
         if current != shown:
             print(current, flush=True)

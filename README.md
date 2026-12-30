@@ -6,19 +6,19 @@
 [![Test](https://github.com/jonaprieto/omarchy-backlight/actions/workflows/test.yml/badge.svg)](https://github.com/jonaprieto/omarchy-backlight/actions/workflows/test.yml)
 [![License: MIT](https://badgen.net/badge/license/MIT/blue)](LICENSE)
 
-Set the keyboard light of an MSI laptop from the [Omarchy](https://omarchy.org) bar, and see which keys have a shortcut.
+Set the color, brightness and effect of your keyboard light from the [Omarchy](https://omarchy.org) bar, and see which keys have a shortcut.
 
 <img src="preview.png" alt="The keyboard light settings under the bar, with a map of the keyboard that colors each Super shortcut by type" width="800">
 
-## Will it work on my laptop?
+## Will it work on my keyboard?
 
-It works with one light controller, the MSI MysticLight MS-1563. Run this to check:
+One light controller is supported so far, the MSI MysticLight MS-1563 found in some MSI laptops. Run this to check for it:
 
 ```bash
 grep -ls 0003:00001462:00001563 /sys/class/hidraw/*/device/uevent
 ```
 
-If it prints a path, your laptop has it. If it prints nothing, only the shortcut map works.
+If it prints a path, you have it. If it prints nothing, the shortcut map still works, and you can [add your keyboard](#add-your-keyboard).
 
 ## Install
 
@@ -62,6 +62,29 @@ local backlight = loadfile(os.getenv("HOME") .. "/.config/omarchy/plugins/jonapr
 if backlight then backlight() end
 ```
 
+## Add your keyboard
+
+You can add a keyboard whose light is set by one HID feature report. You need to know its report format, for example from [OpenRGB](https://openrgb.org) or another driver. A wrong report can confuse the keyboard, so do not guess the values.
+
+1. Find the USB ID of your keyboard with `lsusb`. It looks like `1462:1563`.
+2. Copy [`keyboards/msi-ms-1563.json`](keyboards/msi-ms-1563.json) to `~/.config/omarchy/backlight/`, under any name, and change its values:
+
+| Field | Meaning |
+| --- | --- |
+| `name` | The name of the keyboard |
+| `id` | The USB ID, in lowercase |
+| `size` | The length of the report in bytes. The rest is filled with zeros |
+| `report` | What the report contains, in order: fixed bytes in hexadecimal, and the words `mode`, `speed`, `level`, `count` and `colors` |
+| `modes` | The number your keyboard uses for each mode. `off` and `steady` are required, `breathing` and `cycle` are optional |
+| `speeds` | The numbers for slow and normal speed |
+| `maxLevel` | The highest brightness |
+| `maxColors` | The most colors one report can hold |
+
+3. Copy the device rule from [Install](#install), with your ID in place of `1462` and `1563`.
+4. Run `omarchy restart shell`.
+
+The settings only show the effects your keyboard has. If the file has a mistake, the settings say so. Run `python3 -B -m unittest` after copying your file into `keyboards/` to check it, and open a pull request to share it.
+
 ## Update
 
 ```bash
@@ -76,6 +99,7 @@ Delete the two lines from `~/.config/hypr/hyprland.lua` if you added them, then 
 ```bash
 omarchy plugin remove jonaprieto.backlight
 rm ~/.local/state/omarchy/backlight.json
+rm -r ~/.config/omarchy/backlight # only if you added a keyboard
 sudo rm /etc/udev/rules.d/70-mysticlight.rules
 ```
 
