@@ -26,7 +26,7 @@ If it prints a path, you have it. If it prints nothing, the shortcut map still w
 omarchy plugin add https://github.com/jonaprieto/omarchy-backlight.git --enable
 ```
 
-Then let your account control the light. This copies a one-line device rule, [`70-mysticlight.rules`](70-mysticlight.rules), into the system:
+Then let your account control the light. This copies a device rule, [`70-mysticlight.rules`](70-mysticlight.rules), into the system. It opens only the part of the keyboard that sets the light:
 
 ```bash
 sudo install -Dm644 ~/.config/omarchy/plugins/jonaprieto.backlight/70-mysticlight.rules /etc/udev/rules.d/70-mysticlight.rules
@@ -66,6 +66,8 @@ if backlight then backlight() end
 
 You can add a keyboard whose light is set by one HID feature report. You need to know its report format, for example from [OpenRGB](https://openrgb.org) or another driver. A wrong report can confuse the keyboard, so do not guess the values.
 
+Most keyboards have several USB interfaces, and one of them sends what you type. Never open that one: any app you run could then read your keys. If the light and the typing share an interface, do not add the keyboard.
+
 1. Find the USB ID of your keyboard with `lsusb`. It looks like `1462:1563`.
 2. Copy [`keyboards/msi-ms-1563.json`](keyboards/msi-ms-1563.json) to `~/.config/omarchy/backlight/`, under any name, and change its values:
 
@@ -73,6 +75,7 @@ You can add a keyboard whose light is set by one HID feature report. You need to
 | --- | --- |
 | `name` | The name of the keyboard |
 | `id` | The USB ID, in lowercase |
+| `interface` | The two-digit number of the USB interface that sets the light |
 | `size` | The length of the report in bytes. The rest is filled with zeros |
 | `report` | What the report contains, in order: fixed bytes in hexadecimal, and the words `mode`, `speed`, `level`, `count` and `colors` |
 | `modes` | The number your keyboard uses for each mode. `off` and `steady` are required, `breathing` and `cycle` are optional |
@@ -80,7 +83,7 @@ You can add a keyboard whose light is set by one HID feature report. You need to
 | `maxLevel` | The highest brightness |
 | `maxColors` | The most colors one report can hold |
 
-3. Copy the device rule from [Install](#install), with your ID in place of `1462` and `1563`.
+3. Copy the device rule from [Install](#install), with your ID in place of `1462` and `1563`, and your interface in place of `00`.
 4. Run `omarchy restart shell`.
 
 The settings only show the effects your keyboard has. If the file has a mistake, the settings say so. Run `python3 -B -m unittest` after copying your file into `keyboards/` to check it, and open a pull request to share it.
