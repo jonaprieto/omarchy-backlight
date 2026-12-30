@@ -21,7 +21,8 @@
   "kind.system": "System",
   "held": "Change colour while holding Super or Alt",
   "held.hint": "The keyboard takes the colour of the most common shortcut type for the keys you hold.",
-  "error.missing": "The keyboard light controller was not found.",
+  "error.missing": "No supported keyboard light was found. The README explains how to add yours.",
+  "error.file": "A keyboard file is not valid. Compare it with the one in the README.",
   "error.denied": "Your account cannot use the keyboard light. Install the device rule from the README.",
   "error.failed": "The keyboard light did not accept the change."
 }

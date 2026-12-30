@@ -156,7 +156,7 @@ BarWidget {
       Line {
         name: "effect"
         Repeater {
-          model: Object.keys(root.service?.effects ?? {})
+          model: root.service?.offered ?? []
           Choice {
             required property string modelData
             text: strings.t("effect." + modelData)

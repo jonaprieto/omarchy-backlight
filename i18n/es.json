@@ -21,7 +21,8 @@
   "kind.system": "Sistema",
   "held": "Cambiar de color al mantener Super o Alt",
   "held.hint": "El teclado toma el color del tipo de atajo más común para las teclas que mantienes.",
-  "error.missing": "No se encontró el controlador de la luz del teclado.",
+  "error.missing": "No se encontró ninguna luz de teclado compatible. El README explica cómo añadir la tuya.",
+  "error.file": "Un archivo de teclado no es válido. Compáralo con el del README.",
   "error.denied": "Tu cuenta no puede usar la luz del teclado. Instala la regla del dispositivo que explica el README.",
   "error.failed": "La luz del teclado no aceptó el cambio."
 }
