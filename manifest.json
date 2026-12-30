@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "jonaprieto.backlight",
   "name": "Backlight",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": "jonaprieto",
   "description": "RGB keyboard light and live shortcut map. Supports the MSI MS-1563 controller, and other keyboards through a JSON file",
   "kinds": ["service", "bar-widget"],

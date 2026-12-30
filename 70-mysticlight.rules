@@ -1,1 +1,2 @@
-SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1462", ATTRS{idProduct}=="1563", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1462", ATTRS{idProduct}=="1563", IMPORT{builtin}="usb_id"
+SUBSYSTEM=="hidraw", ENV{ID_VENDOR_ID}=="1462", ENV{ID_MODEL_ID}=="1563", ENV{ID_USB_INTERFACE_NUM}=="00", TAG+="uaccess"

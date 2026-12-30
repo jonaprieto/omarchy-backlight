@@ -7,7 +7,7 @@ import backlight
 
 SHIPPED = Path(__file__).with_name("keyboards")
 MSI = backlight.load(SHIPPED / "msi-ms-1563.json")
-OTHER = {"name": "Other", "id": "1234:abcd", "size": 9, "report": ["cc", "level", "mode", "colors"], "modes": {"off": 0, "steady": 9},
+OTHER = {"name": "Other", "id": "1234:abcd", "interface": "01", "size": 9, "report": ["cc", "level", "mode", "colors"], "modes": {"off": 0, "steady": 9},
          "speeds": [0, 0], "maxLevel": 255, "maxColors": 1}
 
 
@@ -44,18 +44,34 @@ class KeyboardFileTest(unittest.TestCase):
 
     def test_user_file_comes_first(self):
         mine = backlight.json.dumps(MSI | {"name": "Mine"})
-        keyboard, path, error = self.find(mine, {"1462:1563": "device"})
+        keyboard, path, error = self.find(mine, {("1462:1563", "00"): "device"})
         self.assertEqual((keyboard["name"], path, error), ("Mine", "device", ""))
 
     def test_bad_file_is_reported_and_does_not_block_a_good_one(self):
         for text in ("{", "[]", "{}", backlight.json.dumps(MSI | {"size": 4}), backlight.json.dumps(MSI | {"report": ["zz"]}),
-                     backlight.json.dumps(MSI | {"modes": {"steady": 1}}), backlight.json.dumps(MSI | {"maxLevel": 300}), backlight.json.dumps(MSI | {"id": "1563"})):
+                     backlight.json.dumps(MSI | {"modes": {"steady": 1}}), backlight.json.dumps(MSI | {"maxLevel": 300}), backlight.json.dumps(MSI | {"id": "1563"}), backlight.json.dumps(MSI | {"interface": "0"})):
             with self.subTest(text), unittest.mock.patch("sys.stderr"):
                 self.assertEqual(self.find(text, {})[2], "file")
-                self.assertEqual(self.find(text, {"1462:1563": "device"})[0], MSI)
+                self.assertEqual(self.find(text, {("1462:1563", "00"): "device"})[0], MSI)
 
     def test_no_supported_keyboard(self):
-        self.assertEqual(self.find(backlight.json.dumps(OTHER), {"ffff:0001": "device"}), (None, None, "missing"))
+        self.assertEqual(self.find(backlight.json.dumps(OTHER), {("1234:abcd", "00"): "device"}), (None, None, "missing"))
+
+
+class DevicesTest(unittest.TestCase):
+    def test_tells_the_interfaces_of_one_keyboard_apart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for number in ("00", "01"):
+                device = root / f"usb/{number}/hid"
+                device.mkdir(parents=True)
+                (device / "uevent").write_text("HID_ID=0003:00001234:0000ABCD\n")
+                (device.parent / "bInterfaceNumber").write_text(number + "\n")
+                node = root / f"class/hidraw{int(number)}"
+                node.mkdir(parents=True)
+                (node / "device").symlink_to(device)
+            self.assertEqual(backlight.devices(root / "class"),
+                             {("1234:abcd", "00"): Path("/dev/hidraw0"), ("1234:abcd", "01"): Path("/dev/hidraw1")})
 
 
 class ShortcutsTest(unittest.TestCase):

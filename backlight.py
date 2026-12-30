@@ -30,6 +30,8 @@ def load(path):
     keyboard = json.loads(path.read_text())
     if not re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{4}", keyboard["id"]):
         raise ValueError("id must look like 1462:1563")
+    if not re.fullmatch(r"[0-9a-f]{2}", keyboard["interface"]):
+        raise ValueError("interface must look like 00")
     if not 1 <= keyboard["size"] <= 4096:
         raise ValueError("size must be from 1 to 4096")
     if not {"off", "steady"} <= keyboard["modes"].keys():
@@ -57,15 +59,16 @@ def packet(keyboard, mode, speed, level, colours):
     return report.ljust(keyboard["size"], b"\0")
 
 
-def devices():
+def devices(root=Path("/sys/class/hidraw")):
     found = {}
-    for node in sorted(Path("/sys/class/hidraw").glob("hidraw*")):
+    for node in sorted(root.glob("hidraw*")):
         try:
             match = re.search(r"^HID_ID=\w+:0000(\w{4}):0000(\w{4})$", (node / "device/uevent").read_text(), re.MULTILINE)
+            interface = ((node / "device").resolve().parent / "bInterfaceNumber").read_text().strip()
         except FileNotFoundError:
             continue
         if match:
-            found.setdefault(":".join(match.groups()).lower(), Path("/dev") / node.name)
+            found.setdefault((":".join(match.groups()).lower(), interface), Path("/dev") / node.name)
     return found
 
 
@@ -79,8 +82,8 @@ def find(folders, connected):
                 print(f"backlight: {path.name}: {problem!r}", file=sys.stderr)
                 error = "file"
                 continue
-            if keyboard["id"] in connected:
-                return keyboard, connected[keyboard["id"]], ""
+            if path := connected.get((keyboard["id"], keyboard["interface"])):
+                return keyboard, path, ""
     return None, None, error
 
 
